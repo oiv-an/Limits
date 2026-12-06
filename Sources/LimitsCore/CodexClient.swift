@@ -164,7 +164,7 @@ public enum CodexClient {
         try send([
             "id": 1, "method": "initialize",
             "params": [
-                "clientInfo": ["name": "ivol_limits", "title": "Limits", "version": "1.3.0"]
+                "clientInfo": ["name": "ivol_limits", "title": "Limits", "version": "1.4.0"]
             ],
         ])
         let deadline = Date().addingTimeInterval(timeout)

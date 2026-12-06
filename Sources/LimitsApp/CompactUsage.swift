@@ -7,6 +7,7 @@ struct CompactUsage {
     let value: String
     let reset: String
     let help: String
+    let dualWindow: Bool
     /// Account number when several accounts of one provider are shown.
     var badge: String?
 
@@ -15,28 +16,57 @@ struct CompactUsage {
         now: Date = Date()
     ) {
         self.init(
-            state: account.state, claude: account.provider == .claude, groupID: groupID,
+            state: account.state, provider: account.provider, groupID: groupID,
             interval: interval, now: now, title: account.name)
         self.badge = badge
     }
 
     init(
-        state: ProviderState, claude: Bool = false, groupID: String? = nil,
+        state: ProviderState, provider: AccountProvider = .codex, groupID: String? = nil,
         interval: TimeInterval, now: Date = Date(), title: String? = nil
     ) {
-        name =
-            title.map { "\(claude ? "Claude" : "Codex") · \($0)" } ?? (claude ? "Claude" : "Codex")
-        symbol = claude ? "asterisk" : "terminal"
+        let providerTitle = provider.title
+        if let title, title != providerTitle {
+            name = "\(providerTitle) · \(title)"
+        } else {
+            name = providerTitle
+        }
+        switch provider {
+        case .claude: symbol = "asterisk"
+        case .codex: symbol = "terminal"
+        case .antigravity: symbol = "sparkles"
+        }
+        let isDual: Bool
         let windows: [UsageWindow?]
-        if claude {
+        switch provider {
+        case .claude:
+            isDual = true
             let standard = state.snapshot?.groups.first { $0.id == "claude" }?.windows ?? []
             // Keep both positions even when a period is missing or awaiting fresh data.
             windows = ["five_hour", "seven_day"].map { id in standard.first { $0.id == id } }
-        } else {
+        case .antigravity:
+            isDual = true
             let group =
                 state.snapshot?.groups.first { $0.id == groupID } ?? state.snapshot?.groups.first
-            windows = [state.snapshot?.headline(groupID: groupID, at: now) ?? group?.windows.first]
+            let pool = group?.windows ?? []
+            windows = ["five_hour", "seven_day"].map { id in pool.first { $0.id == id } }
+        case .codex:
+            let group =
+                state.snapshot?.groups.first { $0.id == groupID } ?? state.snapshot?.groups.first
+            let pool = group?.windows ?? []
+            if let fiveHour = pool.first(where: { $0.durationMinutes == 300 }),
+                let weekly = pool.first(where: { $0.durationMinutes == 10080 })
+            {
+                isDual = true
+                windows = [fiveHour, weekly]
+            } else {
+                isDual = false
+                windows = [
+                    state.snapshot?.headline(groupID: groupID, at: now) ?? group?.windows.first
+                ]
+            }
         }
+        dualWindow = isDual
         if state.snapshot == nil {
             value = state.loading ? "…" : "—"
             reset = "—"
@@ -56,7 +86,7 @@ struct CompactUsage {
             }.joined(separator: "/")
         }
         var details = windows.enumerated().map { index, window -> String in
-            let period = window?.title ?? (claude ? (index == 0 ? "5 ч" : "Неделя") : "Лимит")
+            let period = window?.title ?? (isDual ? (index == 0 ? "5 ч" : "Неделя") : "Лимит")
             guard let window else { return "\(period): нет данных" }
             if window.isExpired(at: now) { return "\(period): ждём обновления после сброса" }
             let reset =

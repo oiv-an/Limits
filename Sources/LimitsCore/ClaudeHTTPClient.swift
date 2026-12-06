@@ -79,7 +79,7 @@ public struct ClaudeHTTPClient: ClaudeTransport {
         defer { session.invalidateAndCancel() }
         var request = original
         request.setValue("application/json", forHTTPHeaderField: "Accept")
-        request.setValue("Limits/1.3.0", forHTTPHeaderField: "User-Agent")
+        request.setValue("Limits/1.4.0", forHTTPHeaderField: "User-Agent")
         let (data, response) = try await session.data(for: request)
         guard let http = response as? HTTPURLResponse else { throw UsageError.invalidResponse }
         switch http.statusCode {

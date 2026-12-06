@@ -42,6 +42,9 @@ final class UsageStore: ObservableObject {
     @Published var codexGroup: String {
         didSet { UserDefaults.standard.set(codexGroup, forKey: "codexGroup") }
     }
+    @Published var antigravityGroup: String {
+        didSet { UserDefaults.standard.set(antigravityGroup, forKey: "antigravityGroup") }
+    }
     @Published var launchAtLogin = SMAppService.mainApp.status == .enabled
     @Published var settingsMessage: String?
     /// Problems with the encrypted account storage itself (keychain locked, reset on a new Mac).
@@ -64,7 +67,10 @@ final class UsageStore: ObservableObject {
         let savedInterval = UserDefaults.standard.double(forKey: "refreshInterval")
         interval = [120.0, 300.0, 600.0].contains(savedInterval) ? savedInterval : 300
         codexGroup = UserDefaults.standard.string(forKey: "codexGroup") ?? "codex"
+        antigravityGroup =
+            UserDefaults.standard.string(forKey: "antigravityGroup") ?? "gemini"
         CodexClient.removeTemporaryHomes()
+        AntigravityClient.removeTemporaryDirectories()
         connection.onSession = { [weak self] session, target in
             guard let self else { return }
             try await self.acceptClaude(session, target: target)
@@ -128,8 +134,15 @@ final class UsageStore: ObservableObject {
     }
 
     private func sortAccounts() {
+        func rank(_ provider: AccountProvider) -> Int {
+            switch provider {
+            case .codex: return 0
+            case .claude: return 1
+            case .antigravity: return 2
+            }
+        }
         accounts.sort { a, b in
-            if a.provider != b.provider { return a.provider == .codex }
+            if a.provider != b.provider { return rank(a.provider) < rank(b.provider) }
             return a.addedAt < b.addedAt
         }
     }
@@ -230,6 +243,7 @@ final class UsageStore: ObservableObject {
         switch account.provider {
         case .codex: refreshCodex(id)
         case .claude: refreshClaude(id, force: force)
+        case .antigravity: refreshAntigravity(id)
         }
     }
 
@@ -266,6 +280,26 @@ final class UsageStore: ObservableObject {
                 guard revision == revisions[id, default: 0] else { return }
                 setState(id) { $0 = ProviderState(snapshot: reading.snapshot.forDisplay()) }
                 updateEmail(id, reading.email)
+                saveSnapshot(id)
+            } catch {
+                guard revision == revisions[id, default: 0] else { return }
+                setState(id) { $0 = Self.applying(error, to: $0) }
+                saveSnapshot(id)
+            }
+        }
+    }
+
+    private func refreshAntigravity(_ id: UUID) {
+        guard let current = account(id), !current.state.loading else { return }
+        setState(id) { $0.loading = true }
+        let revision = revisions[id, default: 0]
+        Task {
+            do {
+                let snapshot = try await Task.detached(priority: .utility) {
+                    try AntigravityClient.fetch()
+                }.value
+                guard revision == revisions[id, default: 0] else { return }
+                setState(id) { $0 = ProviderState(snapshot: snapshot) }
                 saveSnapshot(id)
             } catch {
                 guard revision == revisions[id, default: 0] else { return }
@@ -338,11 +372,43 @@ final class UsageStore: ObservableObject {
 
     func addClaude() { connection.showLogin(target: nil, name: nil) }
 
+    func addAntigravity() {
+        openVault()
+        if let existing = accounts.first(where: { $0.provider == .antigravity }) {
+            refreshAntigravity(existing.id)
+            return
+        }
+        guard AntigravityClient.executable() != nil else {
+            settingsMessage =
+                "Не найден CLI Antigravity (agy). Запустите Antigravity или проверьте ~/.gemini/bin/agy."
+            return
+        }
+        do {
+            let stored = StoredAccount(provider: .antigravity)
+            try vault.add(stored)
+            accounts.append(
+                AccountState(
+                    id: stored.id, provider: .antigravity, name: stored.displayName, email: nil,
+                    addedAt: stored.addedAt))
+            sortAccounts()
+            refreshAntigravity(stored.id)
+        } catch {
+            settingsMessage = "Не удалось добавить Antigravity. Повторите попытку."
+        }
+    }
+
     func reconnect(_ id: UUID) {
         guard let account = account(id) else { return }
         switch account.provider {
         case .claude: connection.showLogin(target: id, name: account.name)
         case .codex: loginCodex(target: id)
+        case .antigravity:
+            let appURL = URL(fileURLWithPath: "/Applications/Antigravity.app")
+            if FileManager.default.fileExists(atPath: appURL.path) {
+                NSWorkspace.shared.openApplication(
+                    at: appURL, configuration: NSWorkspace.OpenConfiguration())
+            }
+            refreshAntigravity(id)
         }
     }
 
@@ -419,8 +485,16 @@ final class UsageStore: ObservableObject {
         }
     }
 
+    func selectedGroup(for provider: AccountProvider) -> String? {
+        switch provider {
+        case .codex: return codexGroup
+        case .antigravity: return antigravityGroup
+        case .claude: return nil
+        }
+    }
+
     func title(for account: AccountState) -> String {
-        let groupID = account.provider == .codex ? codexGroup : nil
+        let groupID = selectedGroup(for: account.provider)
         guard let headline = account.state.snapshot?.headline(groupID: groupID) else {
             return account.state.loading && account.state.snapshot == nil ? "…" : "—"
         }

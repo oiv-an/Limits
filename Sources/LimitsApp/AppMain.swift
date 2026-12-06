@@ -47,7 +47,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let button = item.button {
             button.target = self
             button.action = #selector(togglePopover)
-            button.setAccessibilityLabel("Limits — лимиты Codex и Claude")
+            button.setAccessibilityLabel("Limits — лимиты Codex, Claude и Antigravity")
         }
         store.objectWillChange.sink { [weak self] _ in
             DispatchQueue.main.async {
@@ -72,6 +72,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         updateTitle()
         updateFloating()
         store.start()
+        if CommandLine.arguments.contains("--connect-antigravity") {
+            store.addAntigravity()
+        }
         if let index = CommandLine.arguments.firstIndex(of: "--smoke-test"),
             CommandLine.arguments.count > index + 1
         {
@@ -105,9 +108,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         button.imagePosition = .imageOnly
         button.toolTip =
             summaries.isEmpty
-            ? "Limits — добавьте аккаунты Claude и Codex"
+            ? "Limits — добавьте аккаунты Claude, Codex и Antigravity"
             : summaries.map(\.help).joined(separator: "\n\n")
-                + "\n\nClaude: 5 часов / неделя. Часы под процентами — время до сброса.\nЦифра под значком — номер аккаунта. Точка после процентов означает сохранённые данные."
+                + "\n\nClaude и Antigravity: 5 часов / неделя. Часы под процентами — время до сброса.\nЦифра под значком — номер аккаунта. Точка после процентов означает сохранённые данные."
         button.setAccessibilityValue(summaries.map(\.help).joined(separator: ". "))
     }
 

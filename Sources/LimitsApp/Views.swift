@@ -4,6 +4,14 @@ import SwiftUI
 extension Color {
     static let codexAccent = Color(red: 0.32, green: 0.79, blue: 0.65)
     static let claudeAccent = Color(red: 0.86, green: 0.57, blue: 0.43)
+    static let antigravityAccent = Color(red: 0.38, green: 0.62, blue: 0.96)
+    static func accent(for provider: AccountProvider) -> Color {
+        switch provider {
+        case .codex: return .codexAccent
+        case .claude: return .claudeAccent
+        case .antigravity: return .antigravityAccent
+        }
+    }
     static func quota(_ remaining: Double, accent: Color) -> Color {
         remaining <= 10 ? .red : (remaining <= 25 ? .orange : accent)
     }
@@ -14,12 +22,12 @@ extension UsageStore {
         accounts.map {
             CompactUsage(
                 account: $0, badge: badge(for: $0),
-                groupID: $0.provider == .codex ? codexGroup : nil, interval: interval, now: now)
+                groupID: selectedGroup(for: $0.provider), interval: interval, now: now)
         }
     }
     /// Width of the floating panel for the current number of accounts.
     var floatingWidth: CGFloat {
-        let columns = accounts.map { $0.provider == .claude ? 124.0 : 88.0 }
+        let columns = summaries().map { $0.dualWindow ? 124.0 : 88.0 }
         let content = columns.reduce(0, +) + Double(max(0, columns.count - 1)) * 25
         return CGFloat(max(150, content + 44 + 8))
     }
@@ -43,6 +51,8 @@ struct DashboardView: View {
                     Button("Аккаунт Claude…") { store.addClaude() }
                     Button("Аккаунт Codex…") { store.loginCodex(target: nil) }
                         .disabled(store.codexAuthenticating)
+                    Button("Antigravity (локальный)") { store.addAntigravity() }
+                        .disabled(store.accounts.contains { $0.provider == .antigravity })
                 } label: {
                     Image(systemName: "plus.circle").frame(width: 24, height: 24)
                 }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
@@ -89,16 +99,18 @@ struct DashboardView: View {
                     if store.accounts.isEmpty {
                         VStack(alignment: .leading, spacing: 10) {
                             Text(
-                                "Добавьте аккаунты подписок. Можно несколько Claude и несколько Codex."
+                                "Добавьте аккаунты подписок. Можно несколько Claude и Codex, а также локальный Antigravity."
                             )
                             .font(.system(size: 12)).foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                             HStack {
-                                Button("Добавить Claude") { store.addClaude() }
+                                Button("Claude") { store.addClaude() }
                                     .buttonStyle(.bordered).tint(.claudeAccent)
-                                Button("Добавить Codex") { store.loginCodex(target: nil) }
+                                Button("Codex") { store.loginCodex(target: nil) }
                                     .buttonStyle(.bordered).tint(.codexAccent)
                                     .disabled(store.codexAuthenticating)
+                                Button("Antigravity") { store.addAntigravity() }
+                                    .buttonStyle(.bordered).tint(.antigravityAccent)
                             }
                         }.padding(15).frame(maxWidth: .infinity, alignment: .leading)
                             .background(
@@ -109,7 +121,7 @@ struct DashboardView: View {
                         ProviderCard(
                             account: account, badge: store.badge(for: account),
                             interval: store.interval,
-                            selectedGroup: account.provider == .codex ? store.codexGroup : nil,
+                            selectedGroup: store.selectedGroup(for: account.provider),
                             connect: { store.reconnect(account.id) },
                             refresh: { store.refresh(account.id, force: true) },
                             rename: {
@@ -213,8 +225,14 @@ private struct ProviderCard: View {
 
     private var state: ProviderState { account.state }
     private var name: String { account.provider.title }
-    private var mark: String { account.provider == .claude ? "asterisk" : "terminal" }
-    private var accent: Color { account.provider == .claude ? .claudeAccent : .codexAccent }
+    private var mark: String {
+        switch account.provider {
+        case .claude: return "asterisk"
+        case .codex: return "terminal"
+        case .antigravity: return "sparkles"
+        }
+    }
+    private var accent: Color { .accent(for: account.provider) }
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 30)) { context in
@@ -244,7 +262,10 @@ private struct ProviderCard: View {
                     Menu {
                         Button("Обновить") { refresh() }.disabled(state.loading)
                         Button("Переименовать…") { rename() }
-                        Button("Войти заново…") { connect() }
+                        Button(
+                            account.provider == .antigravity
+                                ? "Открыть Antigravity…" : "Войти заново…"
+                        ) { connect() }
                         Divider()
                         Button("Удалить аккаунт…", role: .destructive) { remove() }
                     } label: {
@@ -324,7 +345,9 @@ private struct ProviderCard: View {
                     if !state.loading || state.needsLogin {
                         Button(action: connect) {
                             HStack(spacing: 6) {
-                                Text("Войти в \(name)")
+                                Text(
+                                    account.provider == .antigravity
+                                        ? "Проверить Antigravity" : "Войти в \(name)")
                                 Image(systemName: "arrow.up.right").font(
                                     .system(size: 9, weight: .semibold))
                             }.font(.system(size: 11, weight: .medium)).padding(.vertical, 3)
@@ -408,6 +431,13 @@ private struct SettingsContent: View {
                     ForEach(groups) { Text($0.title).tag($0.id) }
                 }.controlSize(.small)
             }
+            if let groups = store.accounts.first(where: {
+                $0.provider == .antigravity && ($0.state.snapshot?.groups.count ?? 0) > 1
+            })?.state.snapshot?.groups {
+                Picker("Пул Antigravity", selection: $store.antigravityGroup) {
+                    ForEach(groups) { Text($0.title).tag($0.id) }
+                }.controlSize(.small)
+            }
             Text(
                 "Все входы хранятся в одном зашифрованном файле. Ключ создаётся на этом Mac и доступен только Limits; на другом Mac аккаунты нужно будет подключить заново."
             )
@@ -417,7 +447,7 @@ private struct SettingsContent: View {
                 Text(message).foregroundStyle(.orange).font(.caption)
             }
             Text(
-                "Claude: остаток на 5 часов / неделю. Под процентами — время до сброса в том же порядке. Codex показывает наименьший остаток выбранного лимита. Точка после процентов — сохранённые данные."
+                "Claude, Antigravity и Codex (при наличии обоих окон): остаток на 5 часов / неделю. Под процентами — время до сброса в том же порядке. Точка после процентов — сохранённые данные."
             )
             .font(.system(size: 10)).foregroundStyle(.secondary).fixedSize(
                 horizontal: false, vertical: true)
@@ -447,8 +477,8 @@ struct FloatingView: View {
                         }
                         column(
                             summary,
-                            color: account.provider == .claude ? .claudeAccent : .codexAccent,
-                            width: account.provider == .claude ? 124 : 88)
+                            color: .accent(for: account.provider),
+                            width: summary.dualWindow ? 124 : 88)
                     }
                 }
             }.buttonStyle(.plain)

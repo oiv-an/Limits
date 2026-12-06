@@ -8,8 +8,10 @@ struct WelcomeView: View {
     @State private var launchAtLogin: Bool
     @State private var floating: Bool
 
-    init(store: UsageStore, installedInApplications: Bool,
-         finish: @escaping (_ launchAtLogin: Bool, _ floating: Bool) -> Void) {
+    init(
+        store: UsageStore, installedInApplications: Bool,
+        finish: @escaping (_ launchAtLogin: Bool, _ floating: Bool) -> Void
+    ) {
         self.store = store
         self.installedInApplications = installedInApplications
         self.finish = finish
@@ -25,24 +27,33 @@ struct WelcomeView: View {
                     .shadow(color: .black.opacity(0.15), radius: 10, y: 5)
                 Text("Добро пожаловать в Limits")
                     .font(.system(size: 25, weight: .semibold, design: .rounded))
-                Text("Лимиты Codex и Claude всегда рядом — в строке меню Mac.")
+                Text("Лимиты Codex, Claude и Antigravity всегда рядом — в строке меню Mac.")
                     .font(.system(size: 13)).foregroundStyle(.secondary)
             }.padding(.top, 27).padding(.bottom, 22)
 
             VStack(alignment: .leading, spacing: 15) {
                 Label {
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(installedInApplications ? "Приложение установлено" : "Перетащите Limits в папку «Программы»")
-                            .font(.system(size: 13, weight: .medium))
-                        Text(installedInApplications
-                             ? "Можно включить автозапуск и больше не открывать приложение вручную."
-                             : "Автозапуск надёжно работает после запуска установленной копии.")
-                            .font(.system(size: 11)).foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
+                        Text(
+                            installedInApplications
+                                ? "Приложение установлено" : "Перетащите Limits в папку «Программы»"
+                        )
+                        .font(.system(size: 13, weight: .medium))
+                        Text(
+                            installedInApplications
+                                ? "Можно включить автозапуск и больше не открывать приложение вручную."
+                                : "Автозапуск надёжно работает после запуска установленной копии."
+                        )
+                        .font(.system(size: 11)).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                     }
                 } icon: {
-                    Image(systemName: installedInApplications ? "checkmark.circle.fill" : "arrow.right.app")
-                        .font(.system(size: 20)).foregroundStyle(installedInApplications ? Color.codexAccent : .orange)
+                    Image(
+                        systemName: installedInApplications
+                            ? "checkmark.circle.fill" : "arrow.right.app"
+                    )
+                    .font(.system(size: 20)).foregroundStyle(
+                        installedInApplications ? Color.codexAccent : .orange)
                 }
 
                 Divider()
@@ -50,14 +61,18 @@ struct WelcomeView: View {
                 Toggle(isOn: $launchAtLogin) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Запускать при входе в Mac").font(.system(size: 13, weight: .medium))
-                        Text("Limits появится в строке меню автоматически.").font(.system(size: 11)).foregroundStyle(.secondary)
+                        Text("Limits появится в строке меню автоматически.").font(.system(size: 11))
+                            .foregroundStyle(.secondary)
                     }
                 }.toggleStyle(.switch).disabled(!installedInApplications)
 
                 Toggle(isOn: $floating) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Показывать маленькую панель поверх окон").font(.system(size: 13, weight: .medium))
-                        Text("Её можно перетаскивать и в любой момент скрыть.").font(.system(size: 11)).foregroundStyle(.secondary)
+                        Text("Показывать маленькую панель поверх окон").font(
+                            .system(size: 13, weight: .medium))
+                        Text("Её можно перетаскивать и в любой момент скрыть.").font(
+                            .system(size: 11)
+                        ).foregroundStyle(.secondary)
                     }
                 }.toggleStyle(.switch)
             }

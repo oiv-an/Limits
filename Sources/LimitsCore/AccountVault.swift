@@ -4,8 +4,14 @@ import Foundation
 import Security
 
 public enum AccountProvider: String, Codable, Sendable, CaseIterable {
-    case claude, codex
-    public var title: String { self == .claude ? "Claude" : "Codex" }
+    case claude, codex, antigravity
+    public var title: String {
+        switch self {
+        case .claude: return "Claude"
+        case .codex: return "Codex"
+        case .antigravity: return "Antigravity"
+        }
+    }
 }
 
 /// One subscription account. Secrets live only inside the encrypted vault file.

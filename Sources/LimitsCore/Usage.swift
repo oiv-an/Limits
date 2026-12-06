@@ -63,9 +63,10 @@ public struct UsageSnapshot: Codable, Equatable, Sendable {
         self.fetchedAt = fetchedAt
         self.source = source
     }
-    /// Hide the Codex five-hour period consistently for live and cached readings.
+    /// Hide the Codex five-hour period only on Pro, where it is practically unlimited;
+    /// keep it visible on Plus / lower tiers where the five-hour window matters.
     public func forDisplay() -> UsageSnapshot {
-        guard provider == "codex" else { return self }
+        guard provider == "codex", plan?.lowercased() == "pro" else { return self }
         var snapshot = self
         snapshot.groups = groups.compactMap { group in
             var visible = group
@@ -128,6 +129,7 @@ public enum UsageParser {
                         usedPercent: used, durationMinutes: minutes,
                         resetsAt: number(w["resetsAt"]).map(Date.init(timeIntervalSince1970:))))
             }
+            windows.sort { ($0.durationMinutes ?? Int.max) < ($1.durationMinutes ?? Int.max) }
             if !windows.isEmpty {
                 groups.append(
                     UsageGroup(
@@ -185,6 +187,93 @@ public enum UsageParser {
             throw UsageError.unavailable("Claude не передал лимиты подписки для этого аккаунта.")
         }
         return UsageSnapshot(provider: "claude", groups: groups, fetchedAt: now, source: source)
+    }
+
+    public static func antigravity(_ data: Data, now: Date = Date()) throws -> UsageSnapshot {
+        guard let root = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            throw UsageError.invalidResponse
+        }
+        if let status = (root["status"] as? String)?.uppercased(), status != "SUCCESS" {
+            let text = (root["error"] as? String ?? root["response"] as? String ?? "").lowercased()
+            if text.contains("auth") || text.contains("login") || text.contains("sign in") {
+                throw UsageError.signIn(
+                    "Вход в Antigravity не выполнен. Выполните вход в Antigravity или терминале (agy)."
+                )
+            }
+            throw UsageError.unavailable("Antigravity не смог получить лимиты подписки.")
+        }
+        let command = root["command"] as? [String: Any]
+        let payload = command?["data"] as? [String: Any] ?? root
+        let rawGroups = payload["groups"] as? [[String: Any]] ?? []
+        var groups: [UsageGroup] = []
+        for rawGroup in rawGroups {
+            let rawName = rawGroup["name"] as? String ?? rawGroup["displayName"] as? String ?? ""
+            let lowerName = rawName.lowercased()
+            let groupID: String
+            let groupTitle: String
+            if lowerName == "gemini models" || lowerName == "gemini" {
+                groupID = "gemini"
+                groupTitle = "Gemini"
+            } else if lowerName.contains("claude") || lowerName.contains("gpt") {
+                groupID = "claude-gpt"
+                groupTitle = "Claude и GPT"
+            } else {
+                groupID =
+                    lowerName.replacingOccurrences(of: " ", with: "-").isEmpty
+                    ? "antigravity"
+                    : lowerName.replacingOccurrences(of: " ", with: "-")
+                groupTitle = rawName.isEmpty ? "Antigravity" : rawName
+            }
+            let buckets = rawGroup["buckets"] as? [[String: Any]] ?? []
+            var windows: [UsageWindow] = []
+            for bucket in buckets {
+                if (bucket["disabled"] as? Bool) == true { continue }
+                let remainingObj = bucket["remaining"] as? [String: Any]
+                guard
+                    let fraction = number(bucket["remaining_fraction"])
+                        ?? number(bucket["remainingFraction"])
+                        ?? number(remainingObj?["remainingFraction"])
+                else { continue }
+                let clamped = min(1.0, max(0.0, fraction))
+                let usedPercent = (1.0 - clamped) * 100.0
+                let rawWindow = (bucket["window"] as? String ?? "").lowercased()
+                let bucketID =
+                    (bucket["id"] as? String ?? bucket["bucketId"] as? String ?? "").lowercased()
+                let duration: Int?
+                let winID: String
+                if rawWindow == "5h" || bucketID.hasSuffix("-5h") || bucketID.contains("5h") {
+                    duration = 300
+                    winID = "five_hour"
+                } else if rawWindow == "weekly" || bucketID.hasSuffix("-weekly")
+                    || bucketID.contains("weekly")
+                {
+                    duration = 10080
+                    winID = "seven_day"
+                } else {
+                    duration = nil
+                    winID = bucketID.isEmpty ? UUID().uuidString : bucketID
+                }
+                let title =
+                    duration != nil
+                    ? UsageWindow.periodTitle(minutes: duration)
+                    : (bucket["name"] as? String ?? bucket["displayName"] as? String ?? "Период")
+                let reset = date(bucket["reset_time"] ?? bucket["resetTime"])
+                windows.append(
+                    UsageWindow(
+                        id: winID, title: title, usedPercent: usedPercent,
+                        durationMinutes: duration, resetsAt: reset))
+            }
+            windows.sort { ($0.durationMinutes ?? Int.max) < ($1.durationMinutes ?? Int.max) }
+            if !windows.isEmpty {
+                groups.append(UsageGroup(id: groupID, title: groupTitle, windows: windows))
+            }
+        }
+        guard !groups.isEmpty else {
+            throw UsageError.unavailable(
+                "Antigravity не передал лимиты подписки для текущего профиля.")
+        }
+        return UsageSnapshot(
+            provider: "antigravity", groups: groups, fetchedAt: now, source: "Antigravity CLI")
     }
 
     private static func number(_ value: Any?) -> Double? {
