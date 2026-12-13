@@ -119,10 +119,16 @@ public enum CodexClient {
         return auth
     }
 
-    /// A short-lived read-only RPC connection for one stored account. It never creates a thread or runs a model.
-    /// Tokens exist on disk only inside a private temporary home for the duration of the call.
+    /// Reads limits directly from the ChatGPT backend; works without Codex.app or the `codex` binary.
     /// `authChanged` receives rotated tokens even when the read itself fails, so they are never lost.
     public static func fetch(
+        auth: Data, timeout: TimeInterval = 30, authChanged: (Data) -> Void = { _ in }
+    ) throws -> Reading {
+        try CodexHTTPClient.fetch(auth: auth, timeout: timeout, authChanged: authChanged)
+    }
+
+    /// Legacy reader through `codex app-server --stdio`. Kept for reference; not used by the app.
+    public static func fetchViaCLI(
         auth: Data, timeout: TimeInterval = 30, authChanged: (Data) -> Void = { _ in }
     ) throws -> Reading {
         guard let executable = executable() else {
@@ -164,7 +170,7 @@ public enum CodexClient {
         try send([
             "id": 1, "method": "initialize",
             "params": [
-                "clientInfo": ["name": "ivol_limits", "title": "Limits", "version": "1.4.0"]
+                "clientInfo": ["name": "ivol_limits", "title": "Limits", "version": "1.4.1"]
             ],
         ])
         let deadline = Date().addingTimeInterval(timeout)
