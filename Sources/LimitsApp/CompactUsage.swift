@@ -40,10 +40,18 @@ struct CompactUsage {
         let windows: [UsageWindow?]
         switch provider {
         case .claude:
-            isDual = true
             let standard = state.snapshot?.groups.first { $0.id == "claude" }?.windows ?? []
-            // Keep both positions even when a period is missing or awaiting fresh data.
-            windows = ["five_hour", "seven_day"].map { id in standard.first { $0.id == id } }
+            let noFiveHour =
+                state.snapshot != nil && !standard.contains { $0.id == "five_hour" }
+            if state.snapshot?.hidesFiveHour == true || noFiveHour {
+                // Max 20x (or a plan without a five-hour window): show only the week.
+                isDual = false
+                windows = [standard.first { $0.id == "seven_day" }]
+            } else {
+                isDual = true
+                // Keep both positions even when a period is missing or awaiting fresh data.
+                windows = ["five_hour", "seven_day"].map { id in standard.first { $0.id == id } }
+            }
         case .antigravity:
             isDual = true
             let group =

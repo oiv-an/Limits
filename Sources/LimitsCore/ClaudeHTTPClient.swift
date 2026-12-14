@@ -22,7 +22,20 @@ public struct ClaudeHTTPClient: ClaudeTransport {
         request.setValue("oauth-2025-04-20", forHTTPHeaderField: "anthropic-beta")
         request.setValue("2023-06-01", forHTTPHeaderField: "anthropic-version")
         request.setValue("cli", forHTTPHeaderField: "x-app")
-        return try UsageParser.claude(await send(request), source: "Claude")
+        async let plan = profilePlan(accessToken: accessToken)
+        var snapshot = try UsageParser.claude(await send(request), source: "Claude")
+        snapshot.plan = await plan
+        return snapshot
+    }
+
+    /// Subscription tier (Pro / Max 5x / Max 20x). Best effort: nil on any problem.
+    public func profilePlan(accessToken: String) async -> String? {
+        var request = URLRequest(url: URL(string: "https://api.anthropic.com/api/oauth/profile")!)
+        request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
+        request.setValue("oauth-2025-04-20", forHTTPHeaderField: "anthropic-beta")
+        request.setValue("2023-06-01", forHTTPHeaderField: "anthropic-version")
+        guard let data = try? await send(request) else { return nil }
+        return UsageParser.claudePlan(data)
     }
 
     /// Account email for the default account name. Best effort: nil on any problem.
@@ -79,7 +92,7 @@ public struct ClaudeHTTPClient: ClaudeTransport {
         defer { session.invalidateAndCancel() }
         var request = original
         request.setValue("application/json", forHTTPHeaderField: "Accept")
-        request.setValue("Limits/1.4.0", forHTTPHeaderField: "User-Agent")
+        request.setValue("Limits/1.4.2", forHTTPHeaderField: "User-Agent")
         let (data, response) = try await session.data(for: request)
         guard let http = response as? HTTPURLResponse else { throw UsageError.invalidResponse }
         switch http.statusCode {

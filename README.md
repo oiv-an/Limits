@@ -17,7 +17,7 @@
 
 ## Установка
 
-1. Скачайте `Limits-1.4.1-universal.dmg` из [последнего релиза](https://github.com/oiv-an/Limits/releases/latest).
+1. Скачайте `Limits-1.4.2-universal.dmg` из [последнего релиза](https://github.com/oiv-an/Limits/releases/latest).
 2. Откройте образ и перетащите `Limits.app` в `Applications` (при обновлении — с заменой старой версии, аккаунты сохранятся).
 3. Запустите Limits из папки «Программы».
 

@@ -63,10 +63,19 @@ public struct UsageSnapshot: Codable, Equatable, Sendable {
         self.fetchedAt = fetchedAt
         self.source = source
     }
-    /// Hide the Codex five-hour period only on Pro, where it is practically unlimited;
-    /// keep it visible on Plus / lower tiers where the five-hour window matters.
+    /// Whether the plan has no meaningful five-hour window: Codex Pro and Claude Max 20x.
+    /// Lower tiers (Codex Plus, Claude Pro / Max 5x) keep the five-hour period visible.
+    public var hidesFiveHour: Bool {
+        let plan = plan?.lowercased() ?? ""
+        switch provider {
+        case "codex": return plan == "pro"
+        case "claude": return plan.contains("20x")
+        default: return false
+        }
+    }
+
     public func forDisplay() -> UsageSnapshot {
-        guard provider == "codex", plan?.lowercased() == "pro" else { return self }
+        guard hidesFiveHour else { return self }
         var snapshot = self
         snapshot.groups = groups.compactMap { group in
             var visible = group
@@ -187,6 +196,32 @@ public enum UsageParser {
             throw UsageError.unavailable("Claude не передал лимиты подписки для этого аккаунта.")
         }
         return UsageSnapshot(provider: "claude", groups: groups, fetchedAt: now, source: source)
+    }
+
+    /// Subscription name from `/api/oauth/profile`, e.g. "Max 20x", "Max 5x", "Pro". Nil if unknown.
+    public static func claudePlan(_ data: Data) -> String? {
+        guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            return nil
+        }
+        let org = root["organization"] as? [String: Any] ?? [:]
+        let account = root["account"] as? [String: Any] ?? [:]
+        let tier = (org["rate_limit_tier"] as? String ?? "").lowercased()
+        let type = (org["organization_type"] as? String ?? "").lowercased()
+        if tier.contains("20x") { return "Max 20x" }
+        if tier.contains("5x") { return "Max 5x" }
+        if type.contains("max") || tier.contains("max")
+            || (account["has_claude_max"] as? Bool) == true
+        {
+            return "Max"
+        }
+        if type.contains("enterprise") { return "Enterprise" }
+        if type.contains("team") { return "Team" }
+        if type.contains("pro") || tier.contains("pro")
+            || (account["has_claude_pro"] as? Bool) == true
+        {
+            return "Pro"
+        }
+        return nil
     }
 
     public static func antigravity(_ data: Data, now: Date = Date()) throws -> UsageSnapshot {

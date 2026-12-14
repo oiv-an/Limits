@@ -326,7 +326,7 @@ final class UsageStore: ObservableObject {
             do {
                 let snapshot = try await service.fetch()
                 guard revision == revisions[id, default: 0] else { return }
-                setState(id) { $0 = ProviderState(snapshot: snapshot) }
+                setState(id) { $0 = ProviderState(snapshot: snapshot.forDisplay()) }
                 saveSnapshot(id)
                 if account(id)?.email == nil,
                     let token = vault.account(id)?.claudeSession?.accessToken
@@ -360,7 +360,7 @@ final class UsageStore: ObservableObject {
         do {
             let snapshot = try await service.fetch()
             guard revision == revisions[id, default: 0] else { return }
-            setState(id) { $0 = ProviderState(snapshot: snapshot) }
+            setState(id) { $0 = ProviderState(snapshot: snapshot.forDisplay()) }
             saveSnapshot(id)
         } catch {
             guard revision == revisions[id, default: 0] else { throw error }
