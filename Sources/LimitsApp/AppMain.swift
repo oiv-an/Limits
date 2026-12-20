@@ -246,11 +246,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                             (NSAppearance.Name.aqua, "light"), (.darkAqua, "dark"),
                         ] {
                             try self.render(
-                                Image(nsImage: image).renderingMode(.template).foregroundStyle(
-                                    Color.primary
-                                )
-                                .frame(width: size.width, height: size.height).background(
-                                    .regularMaterial),
+                                Image(nsImage: image)
+                                    .frame(width: size.width, height: size.height).background(
+                                        .regularMaterial),
                                 size: size, appearance: appearance,
                                 to: directory.appendingPathComponent("menu-bar-\(name).png"))
                         }

@@ -4,6 +4,8 @@ import LimitsCore
 struct CompactUsage {
     let name: String
     let symbol: String
+    /// Provider colour for the menu bar icon.
+    let tint: NSColor
     let value: String
     let reset: String
     let help: String
@@ -32,9 +34,15 @@ struct CompactUsage {
             name = providerTitle
         }
         switch provider {
-        case .claude: symbol = "asterisk"
-        case .codex: symbol = "terminal"
-        case .antigravity: symbol = "sparkles"
+        case .claude:
+            symbol = "asterisk"
+            tint = NSColor(srgbRed: 0.85, green: 0.47, blue: 0.34, alpha: 1)
+        case .codex:
+            symbol = "terminal"
+            tint = .systemGreen
+        case .antigravity:
+            symbol = "sparkles"
+            tint = .systemBlue
         }
         let isDual: Bool
         let windows: [UsageWindow?]
@@ -118,16 +126,15 @@ enum MenuBarImage {
     static func make(_ summaries: [CompactUsage]) -> NSImage {
         let valueFont = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .medium)
         let timerFont = NSFont.monospacedDigitSystemFont(ofSize: 8, weight: .regular)
+        // Non-template image: dynamic label colours resolve against the menu bar appearance
+        // at draw time, while provider icons keep their own colours.
         let valueAttributes: [NSAttributedString.Key: Any] = [
-            .font: valueFont, .foregroundColor: NSColor.black,
+            .font: valueFont, .foregroundColor: NSColor.labelColor,
         ]
         let timerAttributes: [NSAttributedString.Key: Any] = [
-            .font: timerFont, .foregroundColor: NSColor.black,
+            .font: timerFont, .foregroundColor: NSColor.labelColor,
         ]
         let badgeFont = NSFont.systemFont(ofSize: 7, weight: .bold)
-        let badgeAttributes: [NSAttributedString.Key: Any] = [
-            .font: badgeFont, .foregroundColor: NSColor.black,
-        ]
         if summaries.isEmpty {
             let symbol =
                 NSImage(
@@ -150,10 +157,14 @@ enum MenuBarImage {
             var x: CGFloat = 0
             for (index, summary) in summaries.enumerated() {
                 let symbol = NSImage(
-                    systemSymbolName: summary.symbol, accessibilityDescription: nil)
+                    systemSymbolName: summary.symbol, accessibilityDescription: nil)?
+                    .withSymbolConfiguration(.init(paletteColors: [summary.tint]))
                 if let badge = summary.badge {
                     // Smaller icon with the account number underneath.
                     symbol?.draw(in: NSRect(x: x + 2, y: 9, width: 12, height: 12))
+                    let badgeAttributes: [NSAttributedString.Key: Any] = [
+                        .font: badgeFont, .foregroundColor: summary.tint,
+                    ]
                     let badgeSize = (badge as NSString).size(withAttributes: badgeAttributes)
                     (badge as NSString).draw(
                         at: NSPoint(x: x + 8 - badgeSize.width / 2, y: 0),
@@ -163,7 +174,8 @@ enum MenuBarImage {
                 }
                 (summary.value as NSString).draw(
                     at: NSPoint(x: x + 21, y: 10), withAttributes: valueAttributes)
-                let clock = NSImage(systemSymbolName: "clock", accessibilityDescription: nil)
+                let clock = NSImage(systemSymbolName: "clock", accessibilityDescription: nil)?
+                    .withSymbolConfiguration(.init(paletteColors: [NSColor.labelColor]))
                 clock?.draw(in: NSRect(x: x + 21, y: 1, width: 7, height: 7))
                 (summary.reset as NSString).draw(
                     at: NSPoint(x: x + 31, y: 0), withAttributes: timerAttributes)
@@ -171,7 +183,7 @@ enum MenuBarImage {
             }
             return true
         }
-        image.isTemplate = true
+        image.isTemplate = false
         return image
     }
 }
