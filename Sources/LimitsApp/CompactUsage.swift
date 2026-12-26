@@ -51,8 +51,8 @@ struct CompactUsage {
             let standard = state.snapshot?.groups.first { $0.id == "claude" }?.windows ?? []
             let noFiveHour =
                 state.snapshot != nil && !standard.contains { $0.id == "five_hour" }
-            if state.snapshot?.hidesFiveHour == true || noFiveHour {
-                // Max 20x (or a plan without a five-hour window): show only the week.
+            if noFiveHour {
+                // Claude sent no five-hour window: show only the week.
                 isDual = false
                 windows = [standard.first { $0.id == "seven_day" }]
             } else {

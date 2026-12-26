@@ -63,15 +63,10 @@ public struct UsageSnapshot: Codable, Equatable, Sendable {
         self.fetchedAt = fetchedAt
         self.source = source
     }
-    /// Whether the plan has no meaningful five-hour window: Codex Pro and Claude Max 20x.
-    /// Lower tiers (Codex Plus, Claude Pro / Max 5x) keep the five-hour period visible.
+    /// Whether the plan has no meaningful five-hour window: Codex Pro only.
+    /// Every Claude plan, including Max 20x, keeps the five-hour period visible.
     public var hidesFiveHour: Bool {
-        let plan = plan?.lowercased() ?? ""
-        switch provider {
-        case "codex": return plan == "pro"
-        case "claude": return plan.contains("20x")
-        default: return false
-        }
+        provider == "codex" && plan?.lowercased() == "pro"
     }
 
     public func forDisplay() -> UsageSnapshot {

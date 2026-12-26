@@ -34,8 +34,8 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
   <key>CFBundleName</key><string>Limits</string>
   <key>CFBundleDisplayName</key><string>Limits</string>
   <key>CFBundleIdentifier</key><string>pro.ivol.Limits</string>
-  <key>CFBundleVersion</key><string>11</string>
-  <key>CFBundleShortVersionString</key><string>1.4.3</string>
+  <key>CFBundleVersion</key><string>12</string>
+  <key>CFBundleShortVersionString</key><string>1.4.4</string>
   <key>CFBundleExecutable</key><string>Limits</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
